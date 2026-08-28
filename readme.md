@@ -1,5 +1,11 @@
 # komari-agent
 
+## 安全版差异
+
+本分支仅移除了远程 Shell、远程命令执行和远程探测功能，监控上报、自动更新、公网 IP 查询及其他原有功能保持不变。管理端发起上述操作时，Agent 仍按原协议返回结果，但不会启动 Shell、执行命令或连接探测目标。自动更新仍沿用原逻辑，但更新源改为 `MeTerminator/komari-agent-safe`，避免升级回带有远程操作功能的上游版本。
+
+`--disable-web-ssh`、`AGENT_DISABLE_WEB_SSH` 和 `disable_web_ssh` 仅为兼容原有部署配置而保留；无论它们取何值，本构建都始终禁用上述远程操作。
+
 ## 配置方式
 
 agent 参数可以通过命令行参数、环境变量或 JSON 配置文件传入。
@@ -49,7 +55,7 @@ export AGENT_TOKEN="your-token"
 | `token` | `AGENT_TOKEN` | `--token`, `-t` | agent token | `0.0.9` |
 | `interval` | `AGENT_INTERVAL` | `--interval`, `-i` | 数据采集间隔，单位秒 | `0.0.9` |
 | `disable_auto_update` | `AGENT_DISABLE_AUTO_UPDATE` | `--disable-auto-update` | 禁用自动更新 | `0.0.9` |
-| `disable_web_ssh` | `AGENT_DISABLE_WEB_SSH` | `--disable-web-ssh` | 禁用远程控制 | `0.0.9` |
+| `disable_web_ssh` | `AGENT_DISABLE_WEB_SSH` | `--disable-web-ssh` | 兼容字段；本构建始终禁用远程 Shell、命令执行和探测 | `0.0.9` |
 | `ignore_unsafe_cert` | `AGENT_IGNORE_UNSAFE_CERT` | `--ignore-unsafe-cert`, `-u` | 忽略不安全证书 | `0.0.9` |
 | `include_nics` | `AGENT_INCLUDE_NICS` | `--include-nics` | 仅统计指定网卡，逗号分隔 | `0.0.22` |
 | `exclude_nics` | `AGENT_EXCLUDE_NICS` | `--exclude-nics` | 排除指定网卡，逗号分隔 | `0.0.22` |

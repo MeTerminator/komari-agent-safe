@@ -18,7 +18,6 @@ import (
 	"github.com/komari-monitor/komari-agent/dnsresolver"
 	"github.com/komari-monitor/komari-agent/monitoring"
 	v2 "github.com/komari-monitor/komari-agent/protocol/v2"
-	"github.com/komari-monitor/komari-agent/terminal"
 	"github.com/komari-monitor/komari-agent/utils"
 	"github.com/komari-monitor/komari-agent/ws"
 )
@@ -401,7 +400,7 @@ func handleWebSocketMessages(conn *ws.SafeConn, protocolVersion int, done chan<-
 		}
 
 		if message.Message == "terminal" || message.TerminalId != "" {
-			go establishTerminalConnection(flags.Token, message.TerminalId, flags.Endpoint)
+			go rejectTerminalConnection(flags.Token, message.TerminalId, flags.Endpoint)
 			continue
 		}
 		if message.Message == "exec" {
@@ -448,7 +447,7 @@ func processV2Event(conn *ws.SafeConn, method string, params interface{}, eventI
 			RequestID string `json:"request_id"`
 		}
 		if err := v2.BindParams(params, &p); err == nil {
-			go establishTerminalConnection(flags.Token, p.RequestID, flags.Endpoint)
+			go rejectTerminalConnection(flags.Token, p.RequestID, flags.Endpoint)
 			return true
 		} else {
 			log.Printf("bad v2 terminal params: %v", err)
@@ -464,8 +463,13 @@ func processV2Event(conn *ws.SafeConn, method string, params interface{}, eventI
 
 // connectWebSocket attempts to establish a WebSocket connection and upload basic info
 
-// establishTerminalConnection 建立终端连接并使用terminal包处理终端操作
-func establishTerminalConnection(token, id, endpoint string) {
+// rejectTerminalConnection completes the management-side terminal handshake,
+// reports that remote operations are disabled, and closes without starting a
+// shell or PTY.
+func rejectTerminalConnection(token, id, endpoint string) {
+	if id == "" {
+		return
+	}
 	endpoint = strings.TrimSuffix(endpoint, "/") + "/api/clients/terminal?token=" + token + "&id=" + id
 	endpoint = "ws" + strings.TrimPrefix(endpoint, "http")
 
@@ -485,11 +489,8 @@ func establishTerminalConnection(token, id, endpoint string) {
 		return
 	}
 
-	// 启动终端
-	terminal.StartTerminal(conn, id)
-	if conn != nil {
-		conn.Close()
-	}
+	_ = conn.WriteMessage(websocket.TextMessage, []byte(remoteOperationDisabledMessage))
+	_ = conn.Close()
 }
 
 // newWSDialer 构造统一的 WebSocket 拨号器（自定义解析、IPv4/IPv6 动态排序、可选 TLS 忽略）
