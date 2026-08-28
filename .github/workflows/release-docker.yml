@@ -4,6 +4,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Docker image tag to publish."
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -12,6 +17,7 @@ permissions:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  VERSION: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
   build-and-push-multi-arch:
@@ -35,10 +41,7 @@ jobs:
           GOOS: linux
           CGO_ENABLED: 0
         run: |
-          VERSION="${{ github.event.release.tag_name }}"
-          if [ -z "$VERSION" ]; then
-            VERSION="${{ github.sha }}"
-          fi
+          VERSION="${{ env.VERSION }}"
           LDFLAGS="-X github.com/komari-monitor/komari-agent/update.CurrentVersion=${VERSION}"
 
           echo "Building for linux/amd64..."
@@ -66,7 +69,7 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=${{ github.event.release.tag_name }}
+            type=raw,value=${{ env.VERSION }}
             type=raw,value=latest
 
       - name: Build and push Docker image
