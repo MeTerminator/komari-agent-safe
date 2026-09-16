@@ -159,7 +159,7 @@ echo ""
 # Function to uninstall the previous installation
 uninstall_previous() {
     log_step "Checking for previous installation..."
-    
+
     # Stop and disable service if it exists
     if [ "$user_service" = true ]; then
         if systemctl --user list-unit-files | grep -q "${service_name}.service"; then
@@ -206,7 +206,7 @@ uninstall_previous() {
             rm -f "$user_plist"
         fi
     fi
-    
+
     # Remove old binary if it exists
     if [ -f "$komari_agent_path" ]; then
         log_info "Removing old binary..."
@@ -322,7 +322,7 @@ log_info "Detected OS: ${GREEN}$os_name${NC}, Architecture: ${GREEN}$arch${NC}"
 file_name="komari-agent-${os_name}-${arch}"
 
 resolve_snapshot_version() {
-    snapshot_api_url="https://api.github.com/repos/komari-monitor/komari-agent/releases?per_page=100"
+    snapshot_api_url="https://api.github.com/repos/MeTerminator/komari-agent-safe/releases?per_page=100"
     if [ -n "$github_proxy" ]; then
         snapshot_api_urls="${github_proxy}/${snapshot_api_url} ${snapshot_api_url}"
     else
@@ -671,14 +671,14 @@ EOF
 elif [ "$init_system" = "launchd" ]; then
     # macOS launchd service configuration
     log_info "Using launchd for service management"
-    
+
     # [[ =~ ]] -> case (POSIX); 判定用户级还是系统级安装
     is_user_install=false
     case "$target_dir" in
         /Users/*) is_user_install=true ;;
     esac
     [ "$EUID" -ne 0 ] && is_user_install=true
-    
+
     if [ "$is_user_install" = true ]; then
         # User-level service (LaunchAgent)
         plist_dir="$HOME/Library/LaunchAgents"
@@ -800,5 +800,3 @@ fi
 log_config "Service: ${GREEN}$service_name${NC}"
 log_config "Arguments: ${GREEN}$komari_args${NC}"
 echo -e "${WHITE}===========================================${NC}"
-
-

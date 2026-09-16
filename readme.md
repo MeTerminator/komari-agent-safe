@@ -2,7 +2,9 @@
 
 ## 安全版差异
 
-本分支仅移除了远程 Shell、远程命令执行和远程探测功能，监控上报、自动更新、公网 IP 查询及其他原有功能保持不变。管理端发起上述操作时，Agent 仍按原协议返回结果，但不会启动 Shell、执行命令或连接探测目标。自动更新仍沿用原逻辑，但更新源改为 `MeTerminator/komari-agent-safe`，避免升级回带有远程操作功能的上游版本。
+当前安全版版本为 `1.5.10-safe.1`，先完整合并上游 `1.5.10`，再移除所有远程操作能力。保留监控上报、基础信息更新、自动发现、流量统计、GPU 监控、自动更新和安装脚本；删除远程 Shell、远程命令执行、ICMP/TCP/HTTP 主动探测，以及文件浏览、上传、下载、修改和删除。Agent 的 v2 能力声明仅包含 `message` 和 `event`，不会读取或执行远控事件携带的参数。
+
+自动更新和安装脚本均只从 `MeTerminator/komari-agent-safe` 获取稳定版或快照，避免升级回带有远程操作功能的上游版本。
 
 `--disable-web-ssh`、`AGENT_DISABLE_WEB_SSH` 和 `disable_web_ssh` 仅为兼容原有部署配置而保留；无论它们取何值，本构建都始终禁用上述远程操作。
 
@@ -65,7 +67,7 @@ export AGENT_TOKEN="your-token"
 | `custom_dns` | `AGENT_CUSTOM_DNS` | `--custom-dns` | 自定义 DNS 服务器 | `1.0.80` |
 | `enable_gpu` | `AGENT_ENABLE_GPU` | `--gpu` | 启用详细 GPU 监控 | `1.0.80` |
 | `disable_compression` | `AGENT_DISABLE_COMPRESSION` | `--disable-compression` | 禁用 v2 传输压缩 | `1.2.10` |
-| `prefer_ip_version` | `AGENT_PREFER_IP_VERSION` | `--prefer-ip-version` | 优先使用 IP 版本，可选 `4` 或 `6` | 未发布 |
+| `prefer_ip_version` | `AGENT_PREFER_IP_VERSION` | `--prefer-ip-version` | 优先使用 IP 版本，可选 `4` 或 `6` | `1.5.10-safe.1` |
 
 完整参数可运行：
 

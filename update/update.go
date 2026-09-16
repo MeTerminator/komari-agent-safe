@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	CurrentVersion string = "0.0.1"
+	CurrentVersion string = "1.5.10-safe.1"
 	Repo           string = "MeTerminator/komari-agent-safe"
 )
 
