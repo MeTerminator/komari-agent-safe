@@ -226,10 +226,15 @@ do not trigger normal stable-release note generation.
 Stable auto-update behavior:
 
 - The agent calls `update.CheckAndUpdate()` when auto-update is enabled.
-- `CheckAndUpdate()` uses `github.com/rhysd/go-github-selfupdate/selfupdate`.
-- That library's normal latest-release detection skips GitHub prereleases.
-- Therefore stable agents with auto-update enabled should not update to
-  `Snapshot-*` prereleases.
+- Stable agents list releases from `MeTerminator/komari-agent-safe` and select a
+  newer patch release within the current major.minor line.
+- GitHub prereleases and SemVer prereleases are excluded from automatic stable
+  selection, so stable agents do not follow `Snapshot-*` releases.
+- Downloads enforce the advertised asset size and verify SHA-256 when GitHub
+  provides a digest. A missing digest logs a warning; a mismatch rejects the update.
+- Checks run in the background at startup and every six hours. After installation,
+  the shutdown coordinator saves network statistics before exiting with status 42.
+- Both stable and snapshot agents skip binary self-update inside containers.
 
 Snapshot auto-update behavior:
 

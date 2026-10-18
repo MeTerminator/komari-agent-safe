@@ -30,12 +30,14 @@ var (
 )
 
 const (
-	v2SeenEventTTL   = 10 * time.Minute
-	v2SeenEventLimit = 4096
-	methodAgentExec  = "agent.exec"
-	methodAgentPing  = "agent.ping"
-	methodAgentShell = "agent.terminal.request"
-	methodAgentFile  = "agent.file"
+	v2SeenEventTTL           = 10 * time.Minute
+	v2SeenEventLimit         = 4096
+	methodAgentExec          = "agent.exec"
+	methodAgentPing          = "agent.ping"
+	methodAgentShell         = "agent.terminal.request"
+	methodAgentFile          = "agent.file"
+	methodAgentStartupConfig = "agent.startupConfig"
+	methodAgentSwitchVersion = "agent.switchVersion"
 )
 
 func EstablishWebSocketConnection() {
@@ -374,7 +376,7 @@ func processV2Event(conn *ws.SafeConn, method string, params interface{}, eventI
 		return true
 	}
 	switch method {
-	case methodAgentExec, methodAgentPing, methodAgentShell, methodAgentFile:
+	case methodAgentExec, methodAgentPing, methodAgentShell, methodAgentFile, methodAgentStartupConfig, methodAgentSwitchVersion:
 		// Acknowledge stale queued operations so they are not delivered forever,
 		// but do not parse or act on any management-supplied parameters.
 		log.Printf("ignored unsupported remote operation %s", method)
