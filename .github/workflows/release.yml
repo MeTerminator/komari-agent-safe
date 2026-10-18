@@ -1,72 +1,99 @@
 name: Release Binaries
+run-name: Release ${{ inputs.version }}
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Existing release tag to build and attach binaries to."
+      version:
+        description: "发布版本号，例如 1.5.11 或 v1.5.11（稳定版）"
         required: true
         type: string
 
 permissions:
   contents: write
 
-jobs:
-  build-and-attach:
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
-    runs-on: ubuntu-latest
+concurrency:
+  group: release-binaries
+  cancel-in-progress: false
 
-    strategy:
-      matrix:
-        exclude:
-          - goos: windows
-            goarch: arm
-          - goos: darwin
-            goarch: 386
-          - goos: darwin
-            goarch: arm
-        include:
-          - goos: linux
-            goarch: loong64
-        goos: [windows, linux, darwin, freebsd]
-        goarch: [amd64, arm64, 386, arm]
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
 
     steps:
-      - name: Checkout code
+      - name: Checkout selected commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Validate version
+        shell: bash
+        run: |
+          if [[ ! "$VERSION" =~ ^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo '::error::版本号必须是稳定版本，例如 1.5.11 或 v1.5.11。'
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$VERSION"; then
+            echo "::error::标签 $VERSION 已存在，请填写新的版本号。"
+            exit 1
+          fi
+          # Listing releases also detects drafts and fails early on API errors.
+          existing=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | .tag_name')
+          if printf '%s\n' "$existing" | grep -Fxq -- "$VERSION"; then
+            echo "::error::Release $VERSION 已存在（可能是草稿），请先处理已有 Release。"
+            exit 1
+          fi
 
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
-      - name: Build binary
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: 0
-          VERSION: ${{ github.event.release.tag_name || inputs.tag }}
-        run: |
-          BINARY_NAME=komari-agent-${{ matrix.goos }}-${{ matrix.goarch }}
-          if [ "${{ matrix.goos }}" = "windows" ]; then
-            BINARY_NAME=${BINARY_NAME}.exe
-          elif [ "${{ matrix.goos }}" = "darwin" ]; then
-            # macOS binaries typically do not have a file extension
-            true
-          fi
-            go build -trimpath -ldflags="-s -w -X github.com/komari-monitor/komari-agent/update.CurrentVersion=${VERSION}" -o $BINARY_NAME
+      - name: Run tests
+        run: go test ./...
 
-      - name: Upload binary to release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          BINARY_NAME=komari-agent-${{ matrix.goos }}-${{ matrix.goarch }}
-          if [ "${{ matrix.goos }}" = "windows" ]; then
-            BINARY_NAME=${BINARY_NAME}.exe
-          elif [ "${{ matrix.goos }}" = "darwin" ]; then
-            true
-          fi
-          gh release upload ${{ github.event.release.tag_name || inputs.tag }} $BINARY_NAME --repo ${{ github.repository }}
+      - name: Build all platforms
         shell: bash
+        env:
+          CGO_ENABLED: 0
+        run: |
+          mkdir -p dist
+          targets=(
+            windows/amd64 windows/arm64 windows/386
+            linux/amd64 linux/arm64 linux/386 linux/arm linux/loong64
+            darwin/amd64 darwin/arm64
+            freebsd/amd64 freebsd/arm64 freebsd/386 freebsd/arm
+          )
+          for target in "${targets[@]}"; do
+            export GOOS="${target%/*}" GOARCH="${target#*/}"
+            binary="dist/komari-agent-${GOOS}-${GOARCH}"
+            if [[ "$GOOS" == windows ]]; then
+              binary="${binary}.exe"
+            fi
+            echo "Building $target ($VERSION)"
+            go build -trimpath \
+              -ldflags="-s -w -X github.com/komari-monitor/komari-agent/update.CurrentVersion=${VERSION}" \
+              -o "$binary" .
+          done
+          (cd dist && sha256sum komari-agent-* > SHA256SUMS)
+
+      - name: Create release and upload binaries
+        shell: bash
+        run: |
+          # Keep the release private until every asset has uploaded successfully.
+          gh release create "$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --generate-notes \
+            --draft
+          gh release edit "$VERSION" --draft=false --latest
+          release_url=$(gh release view "$VERSION" --json url --jq .url)
+          printf '## Release published\n\n[%s](%s)\n\n14 platform binaries and SHA256SUMS.\n' \
+            "$VERSION" "$release_url" >> "$GITHUB_STEP_SUMMARY"
