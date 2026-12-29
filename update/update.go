@@ -28,7 +28,7 @@ import (
 var ErrRestartRequired = errors.New("update installed; restart required")
 
 var (
-	CurrentVersion string = "1.7-safe.1"
+	CurrentVersion string = "1.7-safe.2"
 	Repo           string = "MeTerminator/komari-agent-safe"
 )
 

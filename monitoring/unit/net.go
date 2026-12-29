@@ -1,8 +1,9 @@
 package monitoring
 
 import (
-	"bufio"
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -89,6 +90,13 @@ func countProcNetFiles(root string, names ...string) (int, error) {
 	return total, nil
 }
 
+var procNetBufPool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, 8192)
+		return &buf
+	},
+}
+
 func countProcNetFile(path string) (int, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -96,19 +104,40 @@ func countProcNetFile(path string) (int, error) {
 	}
 	defer file.Close()
 
+	bufPtr := procNetBufPool.Get().(*[]byte)
+	buf := *bufPtr
+	defer procNetBufPool.Put(bufPtr)
+
 	count := 0
-	scanner := bufio.NewScanner(file)
-	header := true
-	for scanner.Scan() {
-		if header {
-			header = false
-			continue
+	inHeader := true
+	hasNonSpace := false
+	for {
+		n, readErr := file.Read(buf)
+		// A row may span reads. Only retain whether it has any non-space bytes.
+		for chunk := buf[:n]; len(chunk) > 0; {
+			row, rest, complete := bytes.Cut(chunk, []byte{'\n'})
+			if !inHeader && !hasNonSpace {
+				hasNonSpace = len(bytes.TrimSpace(row)) > 0
+			}
+			if !complete {
+				break
+			}
+			if hasNonSpace {
+				count++
+			}
+			inHeader, hasNonSpace = false, false
+			chunk = rest
 		}
-		if strings.TrimSpace(scanner.Text()) != "" {
-			count++
+		if readErr != nil {
+			if readErr == io.EOF {
+				if !inHeader && hasNonSpace {
+					count++
+				}
+				return count, nil
+			}
+			return 0, readErr
 		}
 	}
-	return count, scanner.Err()
 }
 
 var (

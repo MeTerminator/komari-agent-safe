@@ -96,6 +96,9 @@ jobs:
             gh release create 1.5.13 dist/* --target "$GITHUB_SHA" --draft \
               --title "1.5.13 · 旧版自动升级至 $VERSION" \
               --notes "仅供旧版自动更新使用。所有文件与 [$VERSION](https://github.com/$GH_REPO/releases/tag/$VERSION) 完全一致，安装后显示 $VERSION。"
+          elif [[ -f ".github/release-$VERSION.md" ]]; then
+            gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$VERSION" \
+              --notes-file ".github/release-$VERSION.md" --draft
           else
             gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$VERSION" \
               --generate-notes --draft

@@ -14,6 +14,7 @@ func TestSafeUpdates(t *testing.T) {
 		{"1.2.60", "1.7-safe.1", "1.7-safe.1"},
 		{"1.5.11-safe.1", "1.7-safe.1", "1.7-safe.1"},
 		{"1.5.12", "1.7-safe.1", "1.7-safe.1"},
+		{"1.7-safe.1", "1.7-safe.2", "1.7-safe.2"},
 		{"1.7-safe.1", "1.7-safe.1", ""},
 		{"1.7-safe.2", "1.7-safe.10", "1.7-safe.10"},
 		{"1.7-safe.10", "1.7-safe.9", ""},
