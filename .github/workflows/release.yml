@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "发布版本号，例如 1.5.11 或 v1.5.11（稳定版）"
+        description: "安全版版本号，例如 1.7-safe.1"
         required: true
         type: string
 
@@ -35,21 +35,21 @@ jobs:
       - name: Validate version
         shell: bash
         run: |
-          if [[ ! "$VERSION" =~ ^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo '::error::版本号必须是稳定版本，例如 1.5.11 或 v1.5.11。'
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-safe\.[1-9][0-9]*$ ]]; then
+            echo '::error::请填写 X.Y-safe.N 格式的稳定版本号，例如 1.7-safe.1。'
             exit 1
           fi
-          if git show-ref --verify --quiet "refs/tags/$VERSION"; then
-            echo "::error::标签 $VERSION 已存在，请填写新的版本号。"
-            exit 1
+          tags=("$VERSION")
+          if [[ "$VERSION" == 1.7-safe.1 ]]; then
+            tags+=(1.5.13)
           fi
-          # Listing releases also detects drafts and fails early on API errors.
-          existing=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
-            --jq '.[] | .tag_name')
-          if printf '%s\n' "$existing" | grep -Fxq -- "$VERSION"; then
-            echo "::error::Release $VERSION 已存在（可能是草稿），请先处理已有 Release。"
-            exit 1
-          fi
+          existing=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          for tag in "${tags[@]}"; do
+            if git show-ref --verify --quiet "refs/tags/$tag" || grep -Fxq -- "$tag" <<< "$existing"; then
+              echo "::error::标签或 Release $tag 已存在。"
+              exit 1
+            fi
+          done
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -57,7 +57,9 @@ jobs:
           go-version-file: go.mod
 
       - name: Run tests
-        run: go test ./...
+        run: |
+          go test -race ./...
+          go vet ./...
 
       - name: Build all platforms
         shell: bash
@@ -87,13 +89,24 @@ jobs:
       - name: Create release and upload binaries
         shell: bash
         run: |
-          # Keep the release private until every asset has uploaded successfully.
-          gh release create "$VERSION" dist/* \
-            --target "$GITHUB_SHA" \
-            --title "$VERSION" \
-            --generate-notes \
-            --draft
+          # Publish only after both drafts contain the complete, identical build.
+          if [[ "$VERSION" == 1.7-safe.1 ]]; then
+            gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$VERSION" \
+              --notes-file .github/release-1.7-safe.1.md --draft
+            gh release create 1.5.13 dist/* --target "$GITHUB_SHA" --draft \
+              --title "1.5.13 · 旧版自动升级至 $VERSION" \
+              --notes "仅供旧版自动更新使用。所有文件与 [$VERSION](https://github.com/$GH_REPO/releases/tag/$VERSION) 完全一致，安装后显示 $VERSION。"
+          else
+            gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --title "$VERSION" \
+              --generate-notes --draft
+          fi
           gh release edit "$VERSION" --draft=false --latest
+          if [[ "$VERSION" == 1.7-safe.1 ]]; then
+            gh release edit 1.5.13 --draft=false --latest=false
+          fi
+          if [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" != "$VERSION" ]]; then
+            gh release edit "$VERSION" --latest
+          fi
           release_url=$(gh release view "$VERSION" --json url --jq .url)
           printf '## Release published\n\n[%s](%s)\n\n14 platform binaries and SHA256SUMS.\n' \
             "$VERSION" "$release_url" >> "$GITHUB_STEP_SUMMARY"

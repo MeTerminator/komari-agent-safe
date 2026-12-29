@@ -14,7 +14,7 @@ ARCH_LIST=("amd64" "arm64" "386" "arm" "loong64")
 mkdir -p ./build
 
 # 获取当前版本
-VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "dev")
+VERSION=$(git describe --tags --match "[0-9]*.[0-9]*-safe.[0-9]*" --abbrev=0 2>/dev/null || echo "dev")
 
 # 初始化失败列表
 FAILED_BUILDS=()

@@ -14,7 +14,7 @@ $buildDir = Join-Path -Path (Get-Location) -ChildPath 'build'
 New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
 # Detect version from git tags or fallback to dev
-$version = (git describe --tags --abbrev=0 2>$null)
+$version = (git describe --tags --match "[0-9]*.[0-9]*-safe.[0-9]*" --abbrev=0 2>$null)
 if (-not $version) { $version = 'dev' }
 $version = $version.Trim()
 

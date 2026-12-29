@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -27,7 +28,7 @@ import (
 var ErrRestartRequired = errors.New("update installed; restart required")
 
 var (
-	CurrentVersion string = "1.5.11-safe.1"
+	CurrentVersion string = "1.7-safe.1"
 	Repo           string = "MeTerminator/komari-agent-safe"
 )
 
@@ -71,6 +72,7 @@ const (
 	targetSnapshotLatest
 	targetSnapshotExact
 	targetCurrentLine
+	targetSafeLatest
 )
 
 type updateTarget struct {
@@ -118,10 +120,18 @@ func getHTTPClient() *http.Client {
 	return updateClient
 }
 
+// Only canonical safe tags are eligible for automatic stable updates.
+// Insert a zero patch internally so semver compares the safe revision numerically
+// without confusing it with a legacy numeric release. Keep the original asset tag.
+var safeTag = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-safe\.([1-9][0-9]*)$`)
+
 // parseVersion 解析可能带有 v/V 前缀，以及预发布或构建元数据的版本字符串
 func parseVersion(ver string) (semver.Version, error) {
 	ver = strings.TrimPrefix(ver, "v")
 	ver = strings.TrimPrefix(ver, "V")
+	if parts := safeTag.FindStringSubmatch(ver); parts != nil {
+		return semver.Parse(parts[1] + "." + parts[2] + ".0-safe." + parts[3])
+	}
 	return semver.ParseTolerant(ver)
 }
 
@@ -236,7 +246,8 @@ func selectLatestStableRelease(releases []githubRelease, assetName string, targe
 	found := false
 
 	for _, release := range releases {
-		if release.Draft {
+		safe := safeTag.MatchString(release.TagName)
+		if release.Draft || (target.kind == targetSafeLatest && !safe) {
 			continue
 		}
 
@@ -244,7 +255,7 @@ func selectLatestStableRelease(releases []githubRelease, assetName string, targe
 		if err != nil || !target.matches(version) {
 			continue
 		}
-		if release.Prerelease || len(version.Pre) > 0 {
+		if release.Prerelease || (!safe && len(version.Pre) > 0) {
 			if target.kind != targetExact || len(target.version.Pre) == 0 {
 				continue
 			}
@@ -267,7 +278,7 @@ func selectLatestStableRelease(releases []githubRelease, assetName string, targe
 
 func (target updateTarget) matches(version semver.Version) bool {
 	switch target.kind {
-	case targetStableLatest:
+	case targetStableLatest, targetSafeLatest:
 		return true
 	case targetCurrentLine:
 		return target.version.Major == version.Major && target.version.Minor == version.Minor
@@ -567,7 +578,7 @@ func stableNeedsUpdate(current *semver.Version, latest semver.Version, target up
 		return false
 	}
 	switch target.kind {
-	case targetStableLatest, targetCurrentLine:
+	case targetStableLatest, targetCurrentLine, targetSafeLatest:
 		return needUpdate(*current, latest)
 	case targetMajor:
 		return target.version.Major != current.Major || needUpdate(*current, latest)
@@ -588,6 +599,10 @@ func checkAndUpdateStable(current *semver.Version, target updateTarget, deps upd
 	assetName := expectedAssetName(runtime.GOOS, runtime.GOARCH)
 	latest, found := selectLatestStableRelease(releases, assetName, target)
 	if !found {
+		if target.kind == targetSafeLatest {
+			log.Printf("No stable safe release found for %s.", assetName)
+			return nil
+		}
 		if target.kind == targetCurrentLine {
 			log.Printf("No stable release asset was found for %s in %d.%d.*.", assetName, current.Major, current.Minor)
 			return nil
@@ -671,13 +686,13 @@ func runUpdateCheck(deps updateDeps) error {
 	}
 
 	return checkAndUpdateStable(&current, updateTarget{
-		kind:    targetCurrentLine,
+		kind:    targetSafeLatest,
 		version: current,
 		input:   current.String(),
 	}, deps)
 }
 
-// CheckAndUpdate checks for a newer patch release within the current major.minor line.
+// CheckAndUpdate checks for a newer stable X.Y-safe.N release across series.
 // Snapshot builds track the newest Snapshot-* release instead.
 func CheckAndUpdate() error {
 	updateCheckMu.Lock()
